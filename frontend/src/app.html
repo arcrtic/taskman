@@ -21,7 +21,7 @@
 @if (!api.session) {
   <section class="auth">
     <div class="cover">
-      <strong class="cover-title">DayFold</strong>
+      <div class="cover-title brand"><span class="notebook-mark" aria-hidden="true">✓</span><strong>DayFold</strong></div>
       <div class="sheet" aria-hidden="true">
         <i class="binding"></i>
         <strong class="sheet-title">Today's list</strong>
@@ -36,6 +36,10 @@
     <button type="button" class="theme-toggle" aria-label="Dark mode" [attr.aria-pressed]="darkMode"
       [title]="darkMode ? 'Switch to light mode' : 'Switch to dark mode'" (click)="toggleTheme()">{{darkMode ? '☀' : '☾'}}</button></div>
   <p class="intro">{{register ? 'Create your login to start adding tasks.' : adminPortal ? 'Manage accounts and review all tasks.' : 'Sign in to your task dashboard.'}}</p>
+  <nav class="portal-tabs" aria-label="Sign-in portals">
+    <a href="/login" [attr.aria-current]="!adminPortal ? 'page' : null">User login</a>
+    <a href="/admin/login" [attr.aria-current]="adminPortal ? 'page' : null">Admin login</a>
+  </nav>
   <form #auth="ngForm" (ngSubmit)="signIn(auth)">
     @if (register) {
       <div class="auth-field">
@@ -77,7 +81,6 @@
     @if (!adminPortal) {
       <button class="text-button" [disabled]="busy" (click)="switchAuth(auth)">{{register ? 'Back to sign in' : 'Create an account'}}</button>
     }
-    <a [href]="adminPortal ? '/login' : '/admin/login'">{{adminPortal ? 'Back to user sign in' : 'Admin sign in'}}</a>
   </div></div></section>
 } @else {
   <div class="dashboard-heading"><h1>{{admin ? 'Admin dashboard' : 'My tasks'}}</h1>
@@ -141,16 +144,6 @@
       }
       </section>
       }
-    } @else {
-      <section class="editor" [class.open]="editorOpen"><h2>{{editing === undefined ? 'Add task' : 'Edit task'}}</h2>
-      <form #taskForm="ngForm" (ngSubmit)="save()">
-        <label>Title<input #titleInput required maxlength="200" [disabled]="busy" name="title" [(ngModel)]="draft.title"></label>
-        <label>Description<textarea [disabled]="busy" name="description" [(ngModel)]="draft.description"></textarea></label>
-        <div class="row"><label>Priority<select [disabled]="busy" name="priority" [(ngModel)]="draft.priority"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
-        <label>Due date<input type="date" [disabled]="busy" name="date" [(ngModel)]="draft.due_date"></label></div>
-        <div class="actions"><button class="primary" [disabled]="busy || taskForm.invalid || !draft.title.trim()">{{editing === undefined ? 'Add task' : 'Save changes'}}</button>
-        @if (editorOpen) { <button type="button" [disabled]="busy" (click)="resetForm()">Cancel</button> }</div>
-      </form></section>
     }
     <section class="task-list" [hidden]="!canViewTasks"><h2 tabindex="-1" #listHeading>{{admin ? 'All tasks' : 'Task list'}}</h2>
     @if (tasksUnavailable) {
@@ -162,8 +155,8 @@
         <button type="button" [attr.aria-pressed]="filter === status" (click)="filter = status">{{status}}</button>
       }
     </div>
-    <div class="row">
-      <label>Search by title<input type="search" [(ngModel)]="query"></label>
+    <div class="row task-tools">
+      <label>Search by title<input type="search" placeholder="Search tasks" [(ngModel)]="query"></label>
       @if (admin && canViewUsers && !usersUnavailable) {
         <label>Task owner<select name="owner" [(ngModel)]="ownerId">
           <option [ngValue]="null">All owners</option>
@@ -212,6 +205,17 @@
     }
     }
     </section>
+    @if (!admin) {
+      <section class="editor" [class.open]="editorOpen"><h2>{{editing === undefined ? 'Add task' : 'Edit task'}}</h2>
+      <form #taskForm="ngForm" (ngSubmit)="save()">
+        <label>Title<input #titleInput required maxlength="200" [disabled]="busy" name="title" [(ngModel)]="draft.title"></label>
+        <label>Description<textarea [disabled]="busy" name="description" [(ngModel)]="draft.description"></textarea></label>
+        <div class="row"><label>Priority<select [disabled]="busy" name="priority" [(ngModel)]="draft.priority"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+        <label>Due date<input type="date" [disabled]="busy" name="date" [(ngModel)]="draft.due_date"></label></div>
+        <div class="actions"><button class="primary" [disabled]="busy || taskForm.invalid || !draft.title.trim()">{{editing === undefined ? 'Add task' : 'Save changes'}}</button>
+        @if (editorOpen) { <button type="button" [disabled]="busy" (click)="resetForm()">Cancel</button> }</div>
+      </form></section>
+    }
 </div>
   }
 }
