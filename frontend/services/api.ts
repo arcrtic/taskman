@@ -4,13 +4,26 @@ import { firstValueFrom } from 'rxjs';
 
 export type Permission = 'view_tasks' | 'view_users';
 interface SessionUser { permissions?: Permission[]; portal?: 'user' | 'admin'; id: number; name: string; email: string; role: 'user' | 'admin' }
-export interface User extends SessionUser { is_active: boolean }
+export interface User extends SessionUser { is_active: boolean; group_name: string }
 export interface Draft {
   title: string;
   description: string;
   priority: 'low' | 'medium' | 'high';
   status: 'pending' | 'completed';
   due_date: string | null;
+}
+export interface Notification {
+  id: number;
+  message: string;
+  created_at: string;
+  read_at: string | null;
+}
+export interface AiResult {
+  name: 'Gemini' | 'Grok';
+  model: string;
+  timeMs?: number;
+  draft?: Draft;
+  error?: string;
 }
 export interface Task extends Draft { id: number; user_id: number }
 interface Session { token: string; user: SessionUser }
@@ -42,8 +55,8 @@ export class Api {
     catch { /* Storage can be disabled by the browser. */ }
   }
 
-  register(name: string, email: string, password: string) {
-    return firstValueFrom(this.http.post('/api/auth/register', {name, email, password}));
+  register(name: string, email: string, password: string, group: string) {
+    return firstValueFrom(this.http.post('/api/auth/register', {name, email, password, group}));
   }
 
   async login(email: string, password: string, portal: SessionUser['role']) {
@@ -63,6 +76,15 @@ export class Api {
     }));
   }
 
+  notifications() { return this.request<Notification[]>('GET', '/notifications'); }
+  markNotificationsRead(ids: number[]) { return this.request('PATCH', '/notifications/read', {ids}); }
+  notificationGroups() { return this.request<string[]>('GET', '/notifications/groups'); }
+  sendNotification(message: string, group: string | null) {
+    return this.request<{ recipients: number }>('POST', '/notifications', {message, group});
+  }
+  compareTask(text: string, today: string) {
+    return this.request<AiResult[]>('POST', '/ai/task-draft', {text, today});
+  }
   myTasks() { return this.request<Task[]>('GET', '/tasks'); }
   allTasks() { return this.request<Task[]>('GET', '/admin/tasks'); }
   users() { return this.request<User[]>('GET', '/admin/users'); }

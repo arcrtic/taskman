@@ -12,7 +12,7 @@ export default async function adminRoutes(app) {
   // GET /api/admin/users -> all users (never send password_hash)
   app.get('/users', {preHandler: allowRead('view_users')}, async () => {
     const { rows } = await pool.query(
-      'SELECT id, name, email, role, permissions, is_active, created_at FROM users ORDER BY id'
+      'SELECT id, name, email, role, permissions, is_active, group_name, created_at FROM users ORDER BY id'
     );
     return rows;
   });

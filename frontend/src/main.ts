@@ -3,7 +3,7 @@ import { bootstrapApplication } from '@angular/platform-browser';
 import { provideHttpClient, HttpErrorResponse } from '@angular/common/http';
 import { DatePipe } from '@angular/common';
 import { FormsModule, NgForm } from '@angular/forms';
-import { Api, Draft, Permission, Task, User } from '../services/api';
+import { AiResult, Api, Draft, Notification, Permission, Task, User } from '../services/api';
 
 function emptyTask(): Draft {
   return {title: '', description: '', priority: 'medium', due_date: null, status: 'pending'};
@@ -25,11 +25,48 @@ class App {
     try { localStorage.setItem(this.themeKey, theme); } catch { /* Storage may be disabled. */ }
   }
   private titleInput = viewChild<ElementRef<HTMLInputElement>>('titleInput');
+  private optionalFields = viewChild<ElementRef<HTMLDetailsElement>>('optionalFields');
+  private editorDialog = viewChild<ElementRef<HTMLDialogElement>>('editorDialog');
+  private deleteDialog = viewChild<ElementRef<HTMLDialogElement>>('deleteDialog');
+  private aiDialog = viewChild<ElementRef<HTMLDialogElement>>('aiDialog');
+  private notificationTimer?: number;
+  notifications: Notification[] = [];
+  notificationError = '';
+  inboxOpen = false;
+  groups: string[] = [];
+  audience = '';
+  message = '';
+  deleting?: Task;
+  aiText = '';
+  aiResults: AiResult[] = [];
+  aiLoading = false;
+  aiError = '';
+  group = 'GRP 10';
+  get unread() { return this.notifications.filter(item => !item.read_at).length; }
+  get dueToday() { return this.tasks.filter(task => this.daysUntilDue(task) === 0); }
+  readonly statuses = [
+    { value: 'all', label: 'Total tasks' },
+    { value: 'pending', label: 'Pending' },
+    { value: 'completed', label: 'Completed' },
+    { value: 'overdue', label: 'Overdue' }
+  ];
+  count(status: string) {
+    return status === 'all' ? this.tasks.length : status === 'completed' ? this.completed
+      : status === 'overdue' ? this.overdue : this.tasks.length - this.completed;
+  }
+  selectFilter(status: string, heading: HTMLElement) {
+    this.filter = status;
+    this.query = '';
+    this.ownerId = null;
+    heading.focus();
+  }
+  cancelWhenBusy(event: Event) {
+    if (this.busy || this.aiLoading) event.preventDefault();
+  }
   register = false;
   readonly adminPortal = window.location.pathname === '/admin/login';
   showPassword = false;
   confirmation = '';
-  editorOpen = false;
   renamingId?: number;
   displayName = '';
   deactivatingId?: number;
@@ -71,6 +108,70 @@ class App {
       if (theme === 'dark' || theme === 'light') document.documentElement.style.colorScheme = theme;
     } catch { /* Use the system preference when storage is unavailable. */ }
     if (this.api.session) void this.reload();
+    this.notificationTimer = window.setInterval(() => {
+      if (this.api.session && !this.admin && !this.busy) void this.refreshNotifications();
+    }, 20000);
+  }
+  ngOnDestroy() { window.clearInterval(this.notificationTimer); }
+  async refreshNotifications() {
+    const session = this.api.session;
+    try {
+      const notifications = await this.api.notifications();
+      if (this.api.session === session) {
+        this.notifications = notifications;
+        this.notificationError = '';
+      }
+    } catch {
+      if (this.api.session === session) this.notificationError = 'Notifications could not be loaded.';
+    }
+  }
+  toggleInbox() {
+    this.inboxOpen = !this.inboxOpen;
+    if (this.inboxOpen) void this.refreshNotifications();
+  }
+  markRead() {
+    return this.run(async () => {
+      const ids = this.notifications.filter(item => !item.read_at).map(item => item.id);
+      if (ids.length) await this.api.markNotificationsRead(ids);
+      await this.refreshNotifications();
+    });
+  }
+  async loadGroups() {
+    this.groups = await this.api.notificationGroups();
+    if (!this.groups.includes(this.audience)) this.audience = '';
+  }
+  reloadGroups() {
+    void this.loadGroups().catch(() => { this.error = 'Notification groups could not be loaded.'; });
+  }
+  sendNotification() {
+    return this.run(async () => {
+      const result = await this.api.sendNotification(this.message.trim(), this.audience || null);
+      this.notice = 'Notification sent to ' + result.recipients + (result.recipients === 1 ? ' user.' : ' users.');
+      this.message = '';
+    });
+  }
+  openAi() { this.aiDialog()?.nativeElement.showModal(); }
+  async compareTask() {
+    if (this.aiLoading || !this.aiText.trim()) return;
+    this.aiLoading = true;
+    this.aiResults = [];
+    this.aiError = '';
+    const now = new Date();
+    const today = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
+    try {
+      this.aiResults = await this.api.compareTask(this.aiText.trim(), today);
+    } catch (err) {
+      if (err instanceof HttpErrorResponse && err.status === 401) this.logout();
+      this.aiError = err instanceof HttpErrorResponse ? err.error?.message || 'Comparison failed.' : 'Comparison failed.';
+    } finally {
+      this.aiLoading = false;
+    }
+  }
+  useSuggestion(draft: Draft) {
+    this.aiDialog()?.nativeElement.close();
+    this.editing = undefined;
+    this.draft = {...draft};
+    this.openEditor();
   }
   get completed() { return this.tasks.filter(t => t.status === 'completed').length; }
   get overdue() { return this.tasks.filter(t => this.daysUntilDue(t) < 0).length; }
@@ -96,11 +197,10 @@ class App {
     } finally { this.busy = false; }
   }
   async refresh() {
-    this.loaded = false;
     this.tasksUnavailable = false;
     this.usersUnavailable = false;
     if (!this.admin) {
-      this.tasks = await this.api.myTasks();
+      [this.tasks] = await Promise.all([this.api.myTasks(), this.refreshNotifications()]);
       this.loaded = true;
       return;
     }
@@ -115,6 +215,7 @@ class App {
     this.tasks = tasks.status === 'fulfilled' ? tasks.value : [];
     this.setUsers(users.status === 'fulfilled' ? users.value : []);
     this.loaded = true;
+    if (this.fullAdmin) await this.loadGroups();
   }
   private setUsers(users: User[]) {
     const nameCounts = new Map<string, number>();
@@ -136,13 +237,13 @@ class App {
     this.confirmation = '';
     this.error = '';
     this.notice = '';
-    form.resetForm({name: this.name, email: this.email.trim(), password: '', confirmation: ''});
+    form.resetForm({name: this.name, group: this.group || 'GRP 10', email: this.email.trim(), password: '', confirmation: ''});
   }
   signIn(form: NgForm) {
     if (form.invalid || (this.register && (!this.name.trim() || this.password !== this.confirmation))) return;
     return this.run(async () => {
       if (this.register) {
-        await this.api.register(this.name.trim(), this.email.trim(), this.password);
+        await this.api.register(this.name.trim(), this.email.trim(), this.password, this.group.trim());
         this.switchAuth(form);
         this.notice = 'Account created. Sign in to open your dashboard.';
       } else {
@@ -154,9 +255,19 @@ class App {
       this.password = '';
     });
   }
-  resetForm() { this.editing = undefined; this.draft = emptyTask(); this.editorOpen = false; }
+  resetForm() {
+    this.editorDialog()?.nativeElement.close();
+    this.editing = undefined;
+    this.draft = emptyTask();
+  }
   openEditor() {
-    this.editorOpen = true;
+    this.error = '';
+    const details = this.optionalFields()?.nativeElement;
+    if (details) {
+      details.open = this.editing !== undefined || !!this.draft.description ||
+        !!this.draft.due_date || this.draft.priority !== 'medium';
+    }
+    this.editorDialog()?.nativeElement.showModal();
     requestAnimationFrame(() => this.titleInput()?.nativeElement.focus());
   }
   daysUntilDue(t: Task) {
@@ -191,8 +302,18 @@ class App {
     });
   }
   remove(t: Task) {
-    if (confirm('Delete “' + t.title + '”?')) this.run(async () => {
-      await this.api.deleteTask(t.id); if (this.editing === t.id) this.resetForm(); await this.refresh();
+    this.error = '';
+    this.deleting = t;
+    this.deleteDialog()?.nativeElement.showModal();
+  }
+  confirmDelete() {
+    const task = this.deleting;
+    if (!task) return;
+    return this.run(async () => {
+      await this.api.deleteTask(task.id);
+      this.deleteDialog()?.nativeElement.close();
+      await this.refresh();
+      this.notice = 'Task deleted.';
     });
   }
   rename(u: User) {
@@ -220,6 +341,9 @@ class App {
     this.ownerLabels.clear(); this.ownerId = null;
     this.api.logout(); this.tasks = []; this.users = []; this.loaded = false;
     this.email = ''; this.password = ''; this.name = ''; this.query = ''; this.filter = 'all';
+    this.inboxOpen = false; this.notifications = []; this.notificationError = '';
+    this.groups = []; this.audience = ''; this.message = ''; this.deleting = undefined; this.group = 'GRP 10';
+    this.aiText = ''; this.aiResults = []; this.aiError = '';
     this.sort = 'default'; this.notice = ''; this.error = ''; this.resetForm();
   }
 }

@@ -9,6 +9,8 @@
 -- =====================================================================
 
 DROP VIEW  IF EXISTS user_task_stats;
+DROP TABLE IF EXISTS notification_recipients;
+DROP TABLE IF EXISTS notifications;
 DROP TABLE IF EXISTS tasks;
 DROP TABLE IF EXISTS users;
 DROP FUNCTION IF EXISTS set_updated_at();
@@ -20,6 +22,7 @@ CREATE TABLE users (
     id            INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     name          VARCHAR(100) NOT NULL,
     email         VARCHAR(255) NOT NULL,
+    group_name    varchar(32) NOT NULL DEFAULT 'GRP 10',
     permissions   TEXT[] NOT NULL DEFAULT '{}' CHECK (permissions <@ ARRAY['view_users', 'view_tasks']::text[]),
     password_hash TEXT         NOT NULL,          -- bcrypt hash, never the plain password
     role          VARCHAR(10)  NOT NULL DEFAULT 'user'
@@ -88,3 +91,16 @@ SELECT
 FROM users u
 LEFT JOIN tasks t ON t.user_id = u.id
 GROUP BY u.id;
+
+CREATE TABLE notifications (
+    id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    message varchar(500) NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE notification_recipients (
+    notification_id integer NOT NULL REFERENCES notifications(id) ON DELETE CASCADE,
+    user_id integer NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    read_at timestamptz,
+    PRIMARY KEY (user_id, notification_id)
+);

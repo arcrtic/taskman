@@ -6,6 +6,8 @@ import jwt from '@fastify/jwt';
 import { pool } from './db.js';
 import authRoutes from './routes/auth.js';
 import taskRoutes from './routes/tasks.js';
+import aiRoutes from './routes/ai.js';
+import notificationRoutes from './routes/notifications.js';
 import adminRoutes from './routes/admin.js';
 
 const app = Fastify({ logger: true });
@@ -50,6 +52,8 @@ app.get('/api/health', async () => ({ status: 'ok' }));
 await app.register(authRoutes, { prefix: '/api/auth' });
 await app.register(taskRoutes, { prefix: '/api/tasks' });
 await app.register(adminRoutes, { prefix: '/api/admin' });
+await app.register(notificationRoutes, { prefix: '/api/notifications' });
+await app.register(aiRoutes, { prefix: '/api/ai' });
 
 const production = process.env.NODE_ENV === 'production';
 if (production) {
