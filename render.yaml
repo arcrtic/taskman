@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: taskfolio
+    name: dayfold
     runtime: node
     plan: free
     branch: main

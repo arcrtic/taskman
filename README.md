@@ -1,2 +1,2 @@
-# To-do-project-GRP10
+# Dayfold
 Winter Internship – Task 3 group to-do project
