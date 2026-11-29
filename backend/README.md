@@ -23,6 +23,6 @@ PATCH  /api/admin/users/:id    { name } or { is_active } (admin)
 
 Existing databases need the additive `database/migrations/002_group_notifications.sql` migration before running this version. It assigns existing accounts to GRP 10. On a fresh database, `database/schema.sql` already includes the group and notification tables.
 
-Set `GEMINI_API_KEY` and `XAI_API_KEY` in your ignored `backend/.env` for local development. For the personal hosted service, configure the same variables privately in its environment. `GEMINI_MODEL` and `XAI_MODEL` can override the defaults shown in `.env.example`.
+Set `GEMINI_API_KEY` and `GROQ_API_KEY` in your ignored `backend/.env` for local development. For the personal hosted service, configure the same variables privately in its environment. `GEMINI_MODEL` and `GROQ_MODEL` can override the defaults shown in `.env.example`.
 
-Create with AI sends the same prompt to both providers in parallel, shows each server-measured response time, and fills the editor only after the user chooses a draft. The user reviews and saves the task using the normal task form.
+Create with AI sends the same prompt to both providers in parallel, records each response time on the server, and fills the editor only after the user chooses a draft. The user reviews and saves the task using the normal task form.

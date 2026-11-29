@@ -374,3 +374,34 @@ dialog .actions { justify-content: flex-end; }
   .task-editor .actions { position: sticky; bottom: 0; background: var(--surface); padding-block: .25rem; }
   .ai-results { grid-template-columns: minmax(0, 1fr); }
 }
+
+.suggestions-heading { margin: 1.25rem 0 .5rem; }
+.ai-results { margin-top: .5rem; }
+.ai-results h4 { margin: 0 0 .5rem; }
+.ai-results p { color: var(--ink); white-space: pre-line; }
+
+.ai-dialog { padding: 0; width: min(43rem, calc(100vw - 1.5rem)); }
+.assistant-header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 1rem 1.35rem; background: var(--soft); border-bottom: 1px solid var(--line); }
+.assistant-header h2 { margin: 0; font-size: 1.4rem; }
+.assistant-close { padding: 0; width: 2.5rem; border-radius: 50%; font-size: 1.35rem; }
+.assistant-tools, .assistant-compose, .assistant-output { padding: clamp(1rem, 3vw, 1.65rem); }
+.assistant-tools { display: grid; gap: .65rem; }
+.assistant-tool { display: grid; grid-template-columns: 2.6rem minmax(0,1fr) auto; align-items: center; gap: .85rem; padding: 1rem; text-align: left; background: var(--surface); border-color: var(--line); }
+.assistant-tool strong, .assistant-tool small { display: block; }
+.assistant-tool strong { font-size: 1rem; }
+.assistant-tool small { margin-top: .2rem; font-size: .85rem; font-weight: 400; color: var(--muted); }
+.tool-icon { display: grid; place-items: center; height: 2.6rem; border-radius: .7rem; background: var(--soft); color: var(--accent); font-size: 1.35rem; }
+.assistant-back { justify-self: start; padding: .3rem 0; background: transparent; border: 0; color: var(--accent); }
+.assistant-compose > p:not([role]), .assistant-compose small { color: var(--muted); }
+.assistant-compose textarea { min-height: 7rem; }
+.assistant-output blockquote { margin: .45rem 0 1.1rem; padding-left: .8rem; border-left: 3px solid var(--control-line); color: var(--muted); overflow-wrap: anywhere; }
+.ai-results section { padding: 1rem; }
+.ai-results section h4 { color: var(--accent); margin-bottom: .75rem; }
+.report-dialog { width:min(44rem,calc(100vw - 1.5rem)); }
+.report-dialog form, .report-dialog section { padding-block:1rem; border-bottom:1px solid var(--line); margin-bottom:1rem; }
+.report-dialog h3 { margin:0 0 .5rem; }
+.report-dialog section p { margin-bottom:.65rem; }
+.report-task { display:block; margin-block:.35rem; text-align:left; }
+.activity-list li { padding-block:.4rem; }
+.activity-list strong { text-transform:capitalize; }
+.activity-list small { display:block; color:var(--muted); }

@@ -8,6 +8,7 @@ import authRoutes from './routes/auth.js';
 import taskRoutes from './routes/tasks.js';
 import aiRoutes from './routes/ai.js';
 import notificationRoutes from './routes/notifications.js';
+import reportRoutes from './routes/reports.js';
 import adminRoutes from './routes/admin.js';
 
 const app = Fastify({ logger: true });
@@ -53,6 +54,7 @@ await app.register(authRoutes, { prefix: '/api/auth' });
 await app.register(taskRoutes, { prefix: '/api/tasks' });
 await app.register(adminRoutes, { prefix: '/api/admin' });
 await app.register(notificationRoutes, { prefix: '/api/notifications' });
+await app.register(reportRoutes, { prefix: '/api/reports' });
 await app.register(aiRoutes, { prefix: '/api/ai' });
 
 const production = process.env.NODE_ENV === 'production';

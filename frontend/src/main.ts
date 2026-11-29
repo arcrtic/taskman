@@ -1,16 +1,17 @@
-import { Component, ElementRef, inject, viewChild } from '@angular/core';
+import { ChangeDetectorRef, Component, ElementRef, inject, viewChild } from '@angular/core';
 import { bootstrapApplication } from '@angular/platform-browser';
 import { provideHttpClient, HttpErrorResponse } from '@angular/common/http';
 import { DatePipe } from '@angular/common';
 import { FormsModule, NgForm } from '@angular/forms';
-import { AiResult, Api, Draft, Notification, Permission, Task, User } from '../services/api';
+import { ReportPanel } from "./report";
+import { Activity, ReportItem, AiMode, AiResult, Api, Draft, Notification, Permission, Task, User } from '../services/api';
 
 function emptyTask(): Draft {
-  return {title: '', description: '', priority: 'medium', due_date: null, status: 'pending'};
+  return {title: '', description: '', priority: 'medium', recurrence:null, due_date: null, status: 'pending'};
 }
 
 @Component({
-  selector: 'app-root', standalone: true, imports: [FormsModule, DatePipe], templateUrl: './app.html'
+  selector: 'app-root', standalone: true, imports: [FormsModule, DatePipe, ReportPanel], templateUrl: './app.html'
 })
 class App {
   api = inject(Api);
@@ -38,10 +39,33 @@ class App {
   message = '';
   deleting?: Task;
   aiText = '';
+  aiMode: AiMode = 'draft';
+  aiScreen: 'tools' | 'compose' | 'results' = 'tools';
+  readonly aiTools = {
+    draft: { title: 'Draft a task', description: 'Turn a sentence into an editable task with a title, priority, and due date.', label: 'What do you need to do?', example: 'Email the revised slides to Vyas tomorrow, high priority.', action: 'Generate drafts', results: 'Your task drafts' },
+    clarify: { title: 'Clarify a task', description: 'Find out what’s missing from a vague task. Answer a follow-up question to make it ready to save.', label: 'Which task needs more detail?', example: 'Send them the final version by Friday.', action: 'Check for missing details', results: 'Clarification suggestions' },
+    duplicates: { title: 'Find a duplicate', description: 'Check whether a task is already on your list, even if you used different words.', label: 'What task are you about to add?', example: 'Send Vyas the updated presentation by email.', action: 'Find possible matches', results: 'Duplicate check results' }
+  };
+  readonly aiModes: AiMode[] = ['draft', 'clarify', 'duplicates'];
+  private aiScreenTitle = viewChild<ElementRef<HTMLHeadingElement>>('aiScreenTitle');
+  private aiAnswerInput = viewChild<ElementRef<HTMLTextAreaElement>>('aiAnswerInput');
+  showAiScreen(screen: 'tools' | 'compose') {
+    this.aiScreen = screen;
+    this.changeDetector.detectChanges();
+    this.aiScreenTitle()?.nativeElement.focus();
+  }
+  selectAiTool(mode: AiMode) {
+    this.aiMode = mode;
+    this.changeAiText();
+    this.showAiScreen('compose');
+  }
+  aiQuestion = '';
+  aiAnswer = '';
   aiResults: AiResult[] = [];
   aiLoading = false;
   aiError = '';
-  group = 'GRP 10';
+  private readonly changeDetector = inject(ChangeDetectorRef);
+  private resultsHeading = viewChild<ElementRef<HTMLHeadingElement>>('resultsHeading');
   get unread() { return this.notifications.filter(item => !item.read_at).length; }
   get dueToday() { return this.tasks.filter(task => this.daysUntilDue(task) === 0); }
   readonly statuses = [
@@ -150,7 +174,28 @@ class App {
       this.message = '';
     });
   }
-  openAi() { this.aiDialog()?.nativeElement.showModal(); }
+  openAi() {
+    this.aiScreen = 'tools';
+    this.aiDialog()?.nativeElement.showModal();
+    this.showAiScreen('tools');
+  }
+  resetAiResults() { this.aiError = ''; this.aiResults = []; }
+  changeAiText() {
+    this.resetAiResults();
+    this.aiQuestion = ''; this.aiAnswer = '';
+  }
+  answerQuestion(question: string) {
+    this.aiMode = 'draft'; this.aiQuestion = question; this.aiAnswer = '';
+    this.resetAiResults();
+    this.showAiScreen('compose');
+    this.aiAnswerInput()?.nativeElement.focus();
+  }
+  openDuplicate(id: number) {
+    const task = this.tasks.find(t => t.id === id);
+    if (!task) { this.aiError = 'This task is no longer in your list.'; return; }
+    this.aiDialog()?.nativeElement.close();
+    this.edit(task);
+  }
   async compareTask() {
     if (this.aiLoading || !this.aiText.trim()) return;
     this.aiLoading = true;
@@ -159,12 +204,16 @@ class App {
     const now = new Date();
     const today = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
     try {
-      this.aiResults = await this.api.compareTask(this.aiText.trim(), today);
+      this.aiResults = await this.api.compareTask(this.aiText.trim(), today, this.aiMode,
+        this.aiQuestion || undefined, this.aiAnswer.trim() || undefined);
+      this.aiScreen = 'results';
     } catch (err) {
       if (err instanceof HttpErrorResponse && err.status === 401) this.logout();
       this.aiError = err instanceof HttpErrorResponse ? err.error?.message || 'Comparison failed.' : 'Comparison failed.';
     } finally {
       this.aiLoading = false;
+      this.changeDetector.detectChanges();
+      this.resultsHeading()?.nativeElement.focus();
     }
   }
   useSuggestion(draft: Draft) {
@@ -237,13 +286,13 @@ class App {
     this.confirmation = '';
     this.error = '';
     this.notice = '';
-    form.resetForm({name: this.name, group: this.group || 'GRP 10', email: this.email.trim(), password: '', confirmation: ''});
+    form.resetForm({name: this.name, email: this.email.trim(), password: '', confirmation: ''});
   }
   signIn(form: NgForm) {
     if (form.invalid || (this.register && (!this.name.trim() || this.password !== this.confirmation))) return;
     return this.run(async () => {
       if (this.register) {
-        await this.api.register(this.name.trim(), this.email.trim(), this.password, this.group.trim());
+        await this.api.register(this.name.trim(), this.email.trim(), this.password);
         this.switchAuth(form);
         this.notice = 'Account created. Sign in to open your dashboard.';
       } else {
@@ -282,10 +331,26 @@ class App {
     if (days === 0) return 'Due today';
     return days === 1 ? 'Due tomorrow' : '';
   }
+  private historyDialog=viewChild<ElementRef<HTMLDialogElement>>('historyDialog');
+  historyRows:Activity[]=[];
+  historyTitle='';
+  showHistory(t:Task){
+    return this.run(async()=>{
+      this.historyRows=await this.api.history(t.id);
+      this.historyTitle=t.title;
+      this.historyDialog()?.nativeElement.showModal();
+    });
+  }
+  followReportTask(item:ReportItem,heading?:HTMLElement) {
+    const task=this.tasks.find(t=>t.id===item.id);
+    if(!task){this.error='This task has changed. Reload your dashboard.';return;}
+    if(!this.admin){this.edit(task);return;}
+    this.ownerId=task.user_id; this.query=task.title; this.filter='all'; heading?.focus();
+  }
   edit(t: Task) {
     this.editing = t.id;
     this.draft = {title:t.title, description:t.description, priority:t.priority,
-      due_date:t.due_date?.slice(0,10) || null, status:t.status};
+      due_date:t.due_date?.slice(0,10) || null, recurrence:t.recurrence || null, status:t.status};
     this.openEditor();
   }
   save() {
@@ -342,8 +407,9 @@ class App {
     this.api.logout(); this.tasks = []; this.users = []; this.loaded = false;
     this.email = ''; this.password = ''; this.name = ''; this.query = ''; this.filter = 'all';
     this.inboxOpen = false; this.notifications = []; this.notificationError = '';
-    this.groups = []; this.audience = ''; this.message = ''; this.deleting = undefined; this.group = 'GRP 10';
+    this.groups = []; this.audience = ''; this.message = ''; this.deleting = undefined;
     this.aiText = ''; this.aiResults = []; this.aiError = '';
+    this.aiQuestion = ''; this.aiAnswer = ''; this.aiMode = 'draft';
     this.sort = 'default'; this.notice = ''; this.error = ''; this.resetForm();
   }
 }

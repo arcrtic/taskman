@@ -102,3 +102,10 @@ FROM tasks;
 Run `database/migrations/001_admin_permissions.sql` once before deploying the access-management update. It preserves accounts and tasks. Fresh installations using the current schema already include the permissions column.
 
 Full admins can use **Registered users ? Manage access** to grant access to all tasks, the user directory, both read-only sections, or full administration. Select **Personal tasks only** to revoke admin portal access. Access changes require the affected account to sign in again on its next protected request.
+
+
+### Reports, activity history and recurring tasks
+
+Apply `database/migrations/003_task_reports.sql` once to an existing database after migration 002. Fresh databases initialized with the current schema include these features. The migration imports known creation and completion times. Earlier reschedules and reopenings cannot be reconstructed.
+
+Reports count distinct tasks completed in the selected dates using the viewer's time zone. If a task was completed twice in the range, its latest completion supplies its title and deadline. Reopening or deleting a task preserves earlier completion records. Overdue counts describe open tasks at report generation. A recurring task creates one successor on completion, with its due date advanced from the previous occurrence.

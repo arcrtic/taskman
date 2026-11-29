@@ -1,0 +1,34 @@
+<button type="button" (click)="open()">{{personal() ? 'My report' : 'View report'}}</button>
+<dialog #dialog class="report-dialog" aria-label="Task report" (cancel)="busy && $event.preventDefault()">
+  <div class="panel-heading"><h2>{{report ? report.user.name + ' · Task report' : 'Task report'}}</h2><button type="button" [disabled]="busy" (click)="dialog.close()">Close</button></div>
+  <form (ngSubmit)="load()">
+    <div class="row"><label>Period<select name="preset" [(ngModel)]="preset" (ngModelChange)="setRange()" [disabled]="busy">
+      <option value="week">This week</option><option value="month">Last month</option><option value="custom">Custom dates</option>
+    </select></label>
+    <label>From<input type="date" name="start" required [(ngModel)]="start" (ngModelChange)="preset='custom';clear()" [disabled]="busy"></label>
+    <label>Through<input type="date" name="end" required [(ngModel)]="end" (ngModelChange)="preset='custom';clear()" [min]="start" [disabled]="busy"></label></div>
+    <button type="submit" [disabled]="busy || !start || !end || start > end">Show report</button>
+  </form>
+  @if(error){<p role="alert">{{error}}</p>}
+  @if(busy){<p role="status">Working…</p>}
+  @if(report; as r){
+    <section><h3>Completed in this period · {{r.completed_count}}</h3>
+      @if(r.with_deadlines){<p>{{r.on_time}} of {{r.with_deadlines}} tasks with deadlines finished on time.</p>}
+      @else if(r.completed_count){<p>These tasks had no deadlines.</p>}
+      @else {<p>No tasks were completed in this period.</p>}
+      <ul>@for(t of r.completed;track t.id){<li>{{t.title}} · {{t.completed_at | date:'mediumDate'}} @if(t.due_date){ · due {{t.due_date}} }</li>}</ul>
+    </section>
+    <section><h3>Overdue today · {{r.overdue_count}}</h3>
+      @for(t of r.overdue;track t.id){<button class="report-task" [disabled]="busy" (click)="dialog.close();openTask.emit(t)">{{t.title}} · due {{t.due_date}}</button>}
+      @empty {<p>No overdue tasks.</p>}
+    </section>
+    <button (click)="download(r)">Download JSON</button>
+    @if(personal()){
+      <section><h3>Weekly update</h3><p>Send report totals and up to eight completed task titles to Gemini and Groq for a copyable update.</p>
+        <button class="primary" [disabled]="busy" (click)="summarize(r)">Write my update</button>
+        @for(item of updates;track item.name){<article><strong>{{item.name}}</strong><p>{{item.update || item.error}}</p>
+          @if(item.update;as text){<button (click)="copy(text,item.name)">{{copied===item.name ? 'Copied' : 'Copy update'}}</button>}</article>}
+      </section>
+    }
+  }
+</dialog>

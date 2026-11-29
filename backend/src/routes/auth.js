@@ -12,7 +12,7 @@ export default async function authRoutes(app) {
           name: { type: 'string', minLength: 1, maxLength: 100 },
           email: { type: 'string', format: 'email', maxLength: 255 },
           password: { type: 'string', minLength: 6, maxLength: 72 },
-          group: { type: 'string', pattern: '^[Gg][Rr][Pp] +[1-9][0-9]{0,3}$', maxLength: 32, default: 'GRP 10' }
+          group: { type: 'string', pattern: '^(Personal|[Gg][Rr][Pp] +[1-9][0-9]{0,3})$', maxLength: 32, default: 'Personal' }
         }
       }
     }
@@ -20,7 +20,7 @@ export default async function authRoutes(app) {
     const name = request.body.name.trim();
     const email = request.body.email.trim().toLowerCase();
     if (!name) return reply.code(400).send({ message: 'Name is required.' });
-    const group = 'GRP ' + request.body.group.split(/ +/).at(-1);
+    const group = request.body.group === 'Personal' ? 'Personal' : 'GRP ' + request.body.group.split(/ +/).at(-1);
     const passwordHash = await bcrypt.hash(request.body.password, 10);
     const { rows } = await pool.query(
       `INSERT INTO users (name, email, password_hash, group_name) VALUES ($1, $2, $3, $4)

@@ -41,7 +41,7 @@ export default async function notificationRoutes(app) {
         type: 'object', required: ['message'],
         properties: {
           message: { type: 'string', minLength: 1, maxLength: 500 },
-          group: { type: 'string', pattern: '^GRP [1-9][0-9]{0,3}$', nullable: true }
+          group: { type: 'string', pattern: '^(Personal|GRP [1-9][0-9]{0,3})$', nullable: true }
         }
       }
     }

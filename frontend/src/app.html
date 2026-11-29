@@ -73,18 +73,11 @@
           [attr.aria-invalid]="(fullName.touched || auth.submitted) && !name.trim()" aria-describedby="name-feedback">
         <small id="name-feedback" class="field-error">@if ((fullName.touched || auth.submitted) && !name.trim()) { Enter your name. }</small>
       </div>
-      <div class="auth-field">
-        <label for="auth-group">Group</label>
-        <input id="auth-group" name="group" required maxlength="32" pattern="[Gg][Rr][Pp] +[1-9][0-9]{0,3}"
-          [(ngModel)]="group" #groupField="ngModel" [readOnly]="busy" aria-describedby="group-feedback"
-          [attr.aria-invalid]="(groupField.touched || auth.submitted) && groupField.invalid">
-        <small class="field-error" id="group-feedback">@if ((groupField.touched || auth.submitted) && groupField.invalid) { Use a group name like GRP 10. }</small>
-      </div>
     }
     <div class="auth-field">
       <label for="auth-email">Email</label>
       <input id="auth-email" required maxlength="255" email type="email" autocomplete="username" name="email" [(ngModel)]="email" #address="ngModel" [readOnly]="busy"
-        [attr.placeholder]="register ? null : 'archit@example.com'"
+        [attr.placeholder]="register ? null : 'you@example.com'"
         [attr.aria-invalid]="(address.touched || auth.submitted) && address.invalid" aria-describedby="email-feedback">
       <small id="email-feedback" class="field-error">@if ((address.touched || auth.submitted) && address.invalid) { Enter a valid email address. }</small>
     </div>
@@ -118,7 +111,8 @@
   <div class="dashboard-heading"><h1>{{admin ? 'Admin dashboard' : 'My tasks'}}</h1>
     @if (!admin && loaded) {
       <div class="actions">
-        <button type="button" [disabled]="busy" (click)="openAi()">Create with AI</button>
+        <task-report [userId]="api.session.user.id" [personal]="true" (openTask)="followReportTask($event)"></task-report>
+        <button type="button" [disabled]="busy" (click)="openAi()">Task assistant</button>
         <button type="button" class="primary" [disabled]="busy" (click)="openEditor()">+ Add task</button>
       </div>
     }
@@ -172,7 +166,7 @@
       @for (u of otherUsers; track u.id) {
         <article><div><strong>{{u.name}}</strong><p>{{u.email}} · {{u.role}} · {{u.group_name}}</p></div>
                 <div class="actions"><span class="account-status" [class.active]="u.is_active">{{u.is_active === true ? 'Active' : u.is_active === false ? 'Inactive' : 'Status unavailable'}}</span>
-        @if (canViewTasks) { <button [disabled]="busy || tasksUnavailable" (click)="ownerId = u.id; filter = 'all'; query = ''; listHeading.focus()">View tasks</button> }
+        @if (canViewTasks) { <button [disabled]="busy || tasksUnavailable" (click)="ownerId = u.id; filter = 'all'; query = ''; listHeading.focus()">View tasks</button> <task-report [userId]="u.id" (openTask)="followReportTask($event,listHeading)"></task-report> }
         @if (fullAdmin) {
         <button [disabled]="busy" (click)="editAccess(u)">Manage access</button>
         <button [disabled]="busy" (click)="renamingId = u.id; displayName = u.name; deactivatingId = undefined">Edit name</button>
@@ -244,13 +238,14 @@
             <strong class="task-title">{{t.title}}</strong>
             @if (!admin) {
               <details class="task-menu" #menu><summary [attr.aria-label]="'More actions for ' + t.title">More actions</summary>
-                <div><button [disabled]="busy" (click)="menu.open = false; edit(t)">Edit</button>
+                <div><button [disabled]="busy" (click)="menu.open = false; showHistory(t)">History</button><button [disabled]="busy" (click)="menu.open = false; edit(t)">Edit</button>
                   <button class="danger" [disabled]="busy" (click)="menu.open = false; remove(t)">Delete</button></div>
               </details>
             }
           </div>
           @if (t.description) { <p>{{t.description}}</p> }
           <div class="task-meta">
+            @if(t.recurrence){<span>Repeats {{t.recurrence}}</span>}
             <span class="badge" [class.complete]="t.status === 'completed'">{{t.status}}</span>
             <span class="priority" [attr.data-priority]="t.priority">{{t.priority}} priority</span>
             @if (t.due_date) { <span [class.overdue-date]="daysUntilDue(t) < 0">@if (dueLabel(t); as urgency) { <b>{{urgency}}</b> · } @else { Due }<time [attr.datetime]="t.due_date.slice(0,10)">{{(t.due_date.slice(0,10) + 'T00:00:00Z') | date:'mediumDate':'UTC'}}</time></span> }
@@ -272,7 +267,13 @@
     }
     </section>
     @if (!admin) {
-      <dialog class="task-editor" #editorDialog aria-labelledby="editor-title" (cancel)="cancelWhenBusy($event)" (close)="resetForm()">
+      <dialog #historyDialog aria-label="Task history"><h2>{{historyTitle}}</h2><ol class="activity-list">
+        @for(item of historyRows;track $index){<li><strong>{{item.event}}</strong> &middot; {{item.occurred_at | date:'short'}}
+          @if(item.event==='rescheduled'){<small>{{item.previous_due || 'No due date'}} &rarr; {{item.due_date || 'No due date'}}</small>}
+          @if(item.event==='recurrence scheduled'){<small>Next due {{item.due_date}}</small>}
+        </li>}
+      </ol><button (click)="historyDialog.close()">Close</button></dialog>
+      <dialog class="task-editor"  #editorDialog aria-labelledby="editor-title" (cancel)="cancelWhenBusy($event)" (close)="resetForm()">
         <h2 id="editor-title">{{editing === undefined ? 'Add task' : 'Edit task'}}</h2>
         @if (error) { <p role="alert">{{error}}</p> }
         <form #taskForm="ngForm" (ngSubmit)="save()">
@@ -282,7 +283,8 @@
             <label>Description<textarea maxlength="4000" [readOnly]="busy" name="description" [(ngModel)]="draft.description"></textarea></label>
             <div class="row">
               <label>Priority<select [disabled]="busy" name="priority" [(ngModel)]="draft.priority"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
-              <label>Due date<input type="date" [readOnly]="busy" name="date" [(ngModel)]="draft.due_date"></label>
+              <label>Repeat<select name="repeat" [(ngModel)]="draft.recurrence" [disabled]="busy"><option [ngValue]="null">Does not repeat</option><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select></label>
+              <label>Due date<input [required]="!!draft.recurrence" type="date"  [readOnly]="busy" name="date" [(ngModel)]="draft.due_date"></label>
             </div>
           </details>
           <div class="actions">
@@ -303,34 +305,72 @@
       </dialog>
 
       <dialog class="ai-dialog" #aiDialog aria-labelledby="ai-title" (cancel)="cancelWhenBusy($event)">
-        <h2 id="ai-title">Create with AI</h2>
-        <form (ngSubmit)="compareTask()">
-          <label>Describe one task
-            <textarea name="aiText" required maxlength="1000" [(ngModel)]="aiText" [readOnly]="aiLoading"
-              placeholder="Submit my report Friday, high priority"></textarea>
-          </label>
-          @if (aiError) { <p role="alert">{{aiError}}</p> }
-          @if (aiLoading) { <p role="status">Comparing Gemini and Grok…</p> }
-          <div class="actions">
-            <button type="button" [disabled]="aiLoading" (click)="aiDialog.close()">Close</button>
-            <button class="primary" [disabled]="aiLoading || !aiText.trim()">Compare providers</button>
+        <header class="assistant-header">
+          <h2 #aiScreenTitle id="ai-title" tabindex="-1">{{aiScreen === 'tools' ? 'Task assistant' : aiTools[aiMode].title}}</h2>
+          <button type="button" class="assistant-close" aria-label="Close task assistant" [disabled]="aiLoading" (click)="aiDialog.close()">×</button>
+        </header>
+        @if (aiScreen === 'tools') {
+          <div class="assistant-tools">
+            @for (mode of aiModes; track mode) {
+              <button type="button" class="assistant-tool" (click)="selectAiTool(mode)">
+                <span class="tool-icon" aria-hidden="true">{{mode === 'draft' ? '✎' : mode === 'clarify' ? '?' : '≋'}}</span>
+                <span><strong>{{aiTools[mode].title}}</strong><small>{{aiTools[mode].description}}</small></span>
+                <span aria-hidden="true">›</span>
+              </button>
+            }
           </div>
-        </form>
-        @if (aiResults.length) {
-          <div class="ai-results" aria-live="polite">
+        } @else if (aiScreen === 'compose') {
+          <form class="assistant-compose" (ngSubmit)="compareTask()">
+            <button type="button" class="assistant-back" [disabled]="aiLoading" (click)="showAiScreen('tools')">← All tools</button>
+            <p>{{aiTools[aiMode].description}}</p>
+            <label>{{aiTools[aiMode].label}}
+              <textarea name="aiText" required maxlength="1000" [(ngModel)]="aiText" (ngModelChange)="changeAiText()" [readOnly]="aiLoading" [placeholder]="aiTools[aiMode].example"></textarea>
+            </label>
+            @if (aiQuestion) {
+              <label>{{aiQuestion}}
+                <textarea #aiAnswerInput name="aiAnswer" required maxlength="600" [(ngModel)]="aiAnswer" (ngModelChange)="resetAiResults()" [readOnly]="aiLoading"></textarea>
+              </label>
+            }
+            @if (aiMode === 'duplicates') {
+              <small>Gemini and Groq receive the titles and due dates of your 100 most recent open tasks.</small>
+            }
+            @if (aiError) { <p role="alert">{{aiError}}</p> }
+            @if (aiLoading) { <p role="status">Preparing suggestions…</p> }
+            <div class="actions"><button class="primary" [disabled]="aiLoading || !aiText.trim() || (aiQuestion && !aiAnswer.trim())">{{aiTools[aiMode].action}}</button></div>
+          </form>
+        } @else {
+          <div class="assistant-output">
+            <button type="button" class="assistant-back" (click)="showAiScreen('compose')">← Edit request</button>
+            <h3 #resultsHeading tabindex="-1" class="suggestions-heading">{{aiTools[aiMode].results}}</h3>
+            <blockquote>{{aiText}}</blockquote>
+            @if (aiError) { <p role="alert">{{aiError}}</p> }
+            <div class="ai-results" aria-live="polite">
             @for (result of aiResults; track result.name) {
               <section>
-                <h3>{{result.name}}</h3><p class="result-meta">{{result.model}}
-                  @if (result.timeMs !== undefined) { · {{(result.timeMs / 1000).toFixed(2)}} s }
-                </p>
+                <h4>{{result.name}}</h4>
                 @if (result.draft; as draft) {
                   <p><strong>{{draft.title}}</strong></p>
                   @if (draft.description) { <p>{{draft.description}}</p> }
                   <p>{{draft.priority}} priority · {{draft.due_date || 'No due date'}}</p>
                   <button type="button" (click)="useSuggestion(draft)">Review {{result.name}} draft</button>
-                } @else { <p>{{result.error}}</p> }
+                } @else if (result.question !== undefined) {
+                  <p>{{result.question || 'Clear enough to draft.'}}</p>
+                  @if (result.question; as question) {
+                    <button type="button" (click)="answerQuestion(question)">Answer and draft</button>
+                  } @else {
+                    <button type="button" (click)="selectAiTool('draft'); compareTask()">Draft this task</button>
+                  }
+                } @else if (result.reason) {
+                  <p><strong>{{result.duplicate?.title || 'No likely duplicate'}}</strong></p>
+                  <p>{{result.reason}}</p>
+                  @if (result.duplicate; as match) {
+                    <button type="button" (click)="openDuplicate(match.id)">Open existing task</button>
+                  }
+                  <button type="button" (click)="selectAiTool('draft'); compareTask()">Draft a new task</button>
+                } @else { <p>{{result.name}} is unavailable. You can still enter the task manually.</p> }
               </section>
             }
+            </div>
           </div>
         }
       </dialog>

@@ -5,7 +5,15 @@ import { firstValueFrom } from 'rxjs';
 export type Permission = 'view_tasks' | 'view_users';
 interface SessionUser { permissions?: Permission[]; portal?: 'user' | 'admin'; id: number; name: string; email: string; role: 'user' | 'admin' }
 export interface User extends SessionUser { is_active: boolean; group_name: string }
+export interface ReportItem { id: number; title: string; due_date: string | null; completed_at?: string }
+export interface TaskReport {
+  user: {id:number; name:string}; start:string; end:string; zone:string; generated_at:string;
+  completed_count:number; with_deadlines:number; on_time:number; overdue_count:number;
+  completed:ReportItem[]; overdue:ReportItem[];
+}
+export interface Activity { event:string; occurred_at:string; previous_due:string|null; due_date:string|null }
 export interface Draft {
+  recurrence?: 'daily' | 'weekly' | 'monthly' | null;
   title: string;
   description: string;
   priority: 'low' | 'medium' | 'high';
@@ -18,11 +26,15 @@ export interface Notification {
   created_at: string;
   read_at: string | null;
 }
+export type AiMode = 'draft' | 'clarify' | 'duplicates';
 export interface AiResult {
-  name: 'Gemini' | 'Grok';
+  name: 'Gemini' | 'Groq';
   model: string;
   timeMs?: number;
   draft?: Draft;
+  question?: string | null;
+  duplicate?: Pick<Task, 'id' | 'title' | 'due_date'> | null;
+  reason?: string;
   error?: string;
 }
 export interface Task extends Draft { id: number; user_id: number }
@@ -55,8 +67,8 @@ export class Api {
     catch { /* Storage can be disabled by the browser. */ }
   }
 
-  register(name: string, email: string, password: string, group: string) {
-    return firstValueFrom(this.http.post('/api/auth/register', {name, email, password, group}));
+  register(name: string, email: string, password: string) {
+    return firstValueFrom(this.http.post('/api/auth/register', {name, email, password}));
   }
 
   async login(email: string, password: string, portal: SessionUser['role']) {
@@ -82,9 +94,17 @@ export class Api {
   sendNotification(message: string, group: string | null) {
     return this.request<{ recipients: number }>('POST', '/notifications', {message, group});
   }
-  compareTask(text: string, today: string) {
-    return this.request<AiResult[]>('POST', '/ai/task-draft', {text, today});
+  compareTask(text: string, today: string, mode: AiMode, question?: string, answer?: string) {
+    return this.request<AiResult[]>('POST', '/ai/task-draft', {text, today, mode, question, answer});
   }
+  report(start:string,end:string,zone:string,userId:number) {
+    const params = new URLSearchParams({start,end,zone,userId:String(userId)});
+    return this.request<TaskReport>('GET','/reports?' + params);
+  }
+  weeklyUpdate(start:string,end:string,zone:string) {
+    return this.request<{name:string; update?:string; error?:string}[]>('POST','/ai/weekly-update',{start,end,zone});
+  }
+  history(id:number) { return this.request<Activity[]>('GET','/tasks/'+id+'/history'); }
   myTasks() { return this.request<Task[]>('GET', '/tasks'); }
   allTasks() { return this.request<Task[]>('GET', '/admin/tasks'); }
   users() { return this.request<User[]>('GET', '/admin/users'); }
